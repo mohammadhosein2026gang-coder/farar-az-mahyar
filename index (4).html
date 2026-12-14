@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#10151d">
+<title>فرار از مهیار</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:dark;--bg:#10151d;--panel:#1b2430;--line:#344253;--red:#ff4d55;--cyan:#45d6d0;--muted:#aab6c4}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#253344,#10151d 55%);color:#f5f7fa;font-family:Tahoma,Arial,sans-serif;min-height:100vh}
+header{padding:18px 16px 8px;text-align:center}h1{margin:5px 0;font-size:25px;letter-spacing:-1px}header p{margin:7px 0;color:var(--muted);font-size:12px}
+main{max-width:760px;margin:auto;padding:12px;display:grid;gap:12px}.panel{background:#1b2430ed;border:1px solid var(--line);border-radius:17px;padding:15px;box-shadow:0 10px 30px #0005}
+h2{font-size:16px;margin:0 0 12px}.row{display:flex;gap:9px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}
+button,input{font:inherit;border-radius:11px;padding:13px;border:1px solid var(--line);background:#111923;color:white}
+button{cursor:pointer;font-weight:bold;background:#29394b}button.primary{background:linear-gradient(120deg,#c92d3b,#ff5961);border:0}button:disabled{opacity:.45;cursor:not-allowed}
+input{width:100%;min-width:0}.muted{color:var(--muted);font-size:12px;line-height:1.8}.status{padding:10px;border-radius:10px;background:#111923;color:var(--cyan);font-size:13px;line-height:1.7;min-height:40px}
+.code{font-size:30px;letter-spacing:8px;text-align:center;color:#fff;font-weight:bold;padding:10px}
+#map{height:340px;border-radius:13px;overflow:hidden;background:#202a36}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{background:#111923;border-radius:11px;padding:10px;text-align:center}.stat b{display:block;font-size:18px;margin-bottom:4px}.stat span{font-size:11px;color:var(--muted)}
+.badge{display:inline-block;border-radius:30px;padding:5px 10px;font-size:11px;background:#29394b;margin:2px}.red{color:#ff7b81}.cyan{color:var(--cyan)}
+#warning{display:none;background:#6d1e27;color:white;padding:13px;border-radius:12px;text-align:center;font-weight:bold}
+footer{text-align:center;color:#8090a1;font-size:11px;padding:12px}
+@media(max-width:430px){#map{height:300px}.stats{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<header><h1>فرار از مهیار</h1><p>بازی دونفره آنلاین · اتاق خصوصی با کد چهاررقمی</p></header>
+<main>
+<section class="panel">
+<h2>۱. اتصال به دوست</h2>
+<div class="row">
+<button class="primary" id="create">ساخت اتاق</button>
+<div><input id="joinCode" inputmode="numeric" maxlength="4" placeholder="کد ۴ رقمی"></div>
+<button id="join">ورود به اتاق</button>
+</div>
+<div class="code" id="roomCode">----</div>
+<div class="status" id="status">برای شروع، اتاق بساز یا کد دوستت را وارد کن.</div>
+<p class="muted">هر دو نفر باید اینترنت داشته باشند. اتصال از طریق سرویس واسط آماده PeerJS برقرار می‌شود؛ هیچ هات‌اسپاتی لازم نیست. در صورت اختلال سرویس یا شبکه، اتصال برقرار نمی‌شود.</p>
+</section>
+<section class="panel">
+<h2>۲. موقعیت و اجازه‌ها</h2>
+<p class="muted">موقعیت فقط پس از فشردن دکمه و تأیید مجوز مکان توسط خودت ارسال می‌شود. طرف مقابل نیز باید جداگانه اشتراک‌گذاری را فعال کند. این قابلیت را فقط در محیط امن و با رضایت دوستت استفاده کن.</p>
+<div class="row">
+<button id="share" disabled>فعال‌کردن اشتراک موقعیت</button>
+<button id="stop" disabled>توقف اشتراک موقعیت</button>
+</div>
+<div class="stats" style="margin-top:12px">
+<div class="stat"><b id="role">—</b><span>نقش تو</span></div>
+<div class="stat"><b id="distance">—</b><span>فاصله تقریبی</span></div>
+<div class="stat"><b id="accuracy">—</b><span>دقت GPS تو</span></div>
+</div>
+<div id="warning" style="margin-top:12px">هشدار: فاصله تقریبی کمتر از ۶ متر است</div>
+</section>
+<section class="panel">
+<h2>۳. نقشه زنده</h2>
+<div id="map"></div>
+<p class="muted">نشانگرها فقط وقتی دیده می‌شوند که هر دو نفر موقعیت را فعال کرده باشند. دقت GPS گوشی ممکن است چندین متر خطا داشته باشد؛ فاصله ۶ متر یا ۱ متر تضمین‌شدنی نیست.</p>
+</section>
+<section class="panel">
+<h2>وضعیت مسابقه</h2>
+<div class="row"><span class="badge" id="connection">قطع</span><span class="badge" id="gameState">منتظر بازیکن دوم</span></div>
+<p class="muted" id="privacy">موقعیت مکانی هنوز به اشتراک گذاشته نشده است.</p>
+</section>
+</main>
+<footer>نسخه آزمایشی آنلاین · برای اجرای GPS باید صفحه در بستر HTTPS باز شود.</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const status=t=>$('status').textContent=t;
+let peer=null,conn=null,watchId=null,myPos=null,otherPos=null,role=null,room=null,host=false,map=null,myMarker=null,otherMarker=null,linkLine=null,started=false;
+const setConnected=v=>{$('connection').textContent=v?'متصل':'قطع';$('connection').style.color=v?'#45d6d0':'#ff7b81';$('share').disabled=!v;$('stop').disabled=!v||watchId===null};
+function initMap(){
+ map=L.map('map').setView([32.65,51.67],5);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+}
+function send(o){if(conn&&conn.open)conn.send(o)}
+function startPeer(code,isHost){
+ if(!window.Peer){status('کتابخانه اتصال بارگذاری نشد. اینترنت و فیلترشکن/مرورگر را بررسی کن.');return}
+ room=code;host=isHost; $('roomCode').textContent=code;
+ const peerId='farar-mahyar-'+code;
+ try{peer=new Peer(isHost?peerId:undefined,{debug:0});}catch(e){status('ساخت اتصال ناموفق بود: '+e.message);return}
+ status(isHost?'در حال ساخت اتاق...':'در حال اتصال به اتاق...');
+ peer.on('open',id=>{
+   if(isHost){status('اتاق ساخته شد. کد را به دوستت بده. منتظر ورود او هستیم.');}
+   else {try{conn=peer.connect(peerId,{reliable:true});wire();}catch(e){status('اتصال ناموفق بود.');}}
+ });
+ peer.on('connection',c=>{if(!host){c.close();return}if(conn&&conn.open){c.close();return}conn=c;wire()});
+ peer.on('error',e=>{
+   let msg=e.type==='unavailable-id'?'این کد اتاق قبلاً استفاده شده؛ اتاق تازه بساز.':
+   e.type==='peer-unavailable'?'اتاق پیدا نشد یا میزبان آنلاین نیست.':
+   e.type==='network'?'ارتباط با سرویس واسط قطع شد.':
+   'خطای اتصال: '+e.type;
+   status(msg);setConnected(false);
+ });
+ peer.on('disconnected',()=>{status('اتصال به سرویس واسط قطع شد.');setConnected(false)});
+}
+function wire(){
+ if(!conn)return;
+ conn.on('open',()=>{
+   setConnected(true);$('gameState').textContent='هر دو بازیکن متصل‌اند';
+   if(host){role='تعقیب‌کننده';send({type:'role',role:'فراری'});$('role').textContent=role;status('دوستت وصل شد. نقش‌ها تعیین شدند.')}
+   else{role='فراری';$('role').textContent=role;status('وصل شدی. نقش تو: فراری.')}
+   if(host)$('role').textContent='تعقیب‌کننده';
+ });
+ conn.on('data',msg=>{
+   if(!msg||typeof msg!=='object')return;
+   if(msg.type==='role'){role=msg.role;$('role').textContent=role}
+   if(msg.type==='position'&&Number.isFinite(msg.lat)&&Number.isFinite(msg.lng)){
+     otherPos={lat:msg.lat,lng:msg.lng,accuracy:Number(msg.accuracy)||0};draw();updateDistance();
+   }
+   if(msg.type==='hello')status('ارتباط دوطرفه برقرار شد.');
+ });
+ conn.on('close',()=>{setConnected(false);$('gameState').textContent='ارتباط قطع شد';status('دوستت از اتاق خارج شد یا اتصال قطع شد.')});
+ conn.on('error',()=>{setConnected(false);status('خطا در ارتباط بازیکنان.')});
+}
+function draw(){
+ if(!map)return;
+ if(myPos){
+  if(!myMarker)myMarker=L.circleMarker([myPos.lat,myPos.lng],{radius:9,color:'#45d6d0',fillColor:'#45d6d0',fillOpacity:1}).addTo(map).bindPopup('موقعیت تو');
+  else myMarker.setLatLng([myPos.lat,myPos.lng]);
+ }
+ if(otherPos){
+  if(!otherMarker)otherMarker=L.circleMarker([otherPos.lat,otherPos.lng],{radius:9,color:'#ff5961',fillColor:'#ff5961',fillOpacity:1}).addTo(map).bindPopup('دوستت');
+  else otherMarker.setLatLng([otherPos.lat,otherPos.lng]);
+ }
+ const pts=[];if(myPos)pts.push([myPos.lat,myPos.lng]);if(otherPos)pts.push([otherPos.lat,otherPos.lng]);
+ if(pts.length===2){if(!linkLine)linkLine=L.polyline(pts,{color:'#f4c95d',dashArray:'6 7'}).addTo(map);else linkLine.setLatLngs(pts)}
+ if(pts.length)map.fitBounds(L.latLngBounds(pts).pad(.3),{maxZoom:16});
+}
+function haversine(a,b){const R=6371000,toRad=x=>x*Math.PI/180,dLat=toRad(b.lat-a.lat),dLon=toRad(b.lng-a.lng),x=Math.sin(dLat/2)**2+Math.cos(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function updateDistance(){
+ if(!myPos||!otherPos)return;
+ const d=haversine(myPos,otherPos);$('distance').textContent=d<1000?Math.round(d)+' متر':(d/1000).toFixed(2)+' کیلومتر';
+ $('warning').style.display=d<=6?'block':'none';
+}
+$('create').onclick=()=>{
+ if(peer){status('ابتدا صفحه را تازه‌سازی کن تا اتصال قبلی بسته شود.');return}
+ const code=String(Math.floor(1000+Math.random()*9000));startPeer(code,true);
+};
+$('join').onclick=()=>{
+ if(peer){status('ابتدا صفحه را تازه‌سازی کن تا اتصال قبلی بسته شود.');return}
+ const code=$('joinCode').value.trim();if(!/^\d{4}$/.test(code)){status('کد باید دقیقاً چهار رقم باشد.');return}startPeer(code,false);
+};
+$('share').onclick=()=>{
+ if(!navigator.geolocation){status('این مرورگر GPS را پشتیبانی نمی‌کند.');return}
+ if(location.protocol!=='https:'&&location.hostname!=='localhost'){status('برای امنیت، GPS فقط روی HTTPS فعال می‌شود.');return}
+ if(watchId!==null)return;
+ $('privacy').textContent='درخواست اجازه مکان داده شد. موقعیت فقط تا وقتی اشتراک فعال است ارسال می‌شود.';
+ watchId=navigator.geolocation.watchPosition(p=>{
+  myPos={lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy};
+  $('accuracy').textContent='±'+Math.round(p.coords.accuracy)+' متر';
+  send({type:'position',lat:myPos.lat,lng:myPos.lng,accuracy:myPos.accuracy,at:Date.now()});
+  draw();updateDistance();$('stop').disabled=false;
+ },e=>{status(e.code===1?'اجازه مکان رد شد. برای اشتراک‌گذاری باید خودت اجازه بدهی.':'GPS در دسترس نیست.');stopShare()}, {enableHighAccuracy:true,maximumAge:1000,timeout:15000});
+ $('stop').disabled=false;
+};
+function stopShare(){
+ if(watchId!==null)navigator.geolocation.clearWatch(watchId);
+ watchId=null;myPos=null;$('accuracy').textContent='—';$('stop').disabled=true;
+ if(myMarker){map.removeLayer(myMarker);myMarker=null}
+ $('privacy').textContent='اشتراک موقعیت متوقف شد.';updateDistance();
+}
+$('stop').onclick=stopShare;
+window.addEventListener('beforeunload',()=>{stopShare();if(peer)peer.destroy()});
+initMap();
+})();
+</script>
+</body></html>
